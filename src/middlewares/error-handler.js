@@ -1,0 +1,23 @@
+import { AppError } from "../lib/errors.js";
+
+export function errorHandler(error, _req, res, _next) {
+  if (error instanceof AppError) {
+    return res.status(error.status).json({
+      error: error.message,
+      ...(error.details ? { details: error.details } : {}),
+    });
+  }
+
+  if (error?.type === "entity.parse.failed") {
+    return res.status(400).json({ error: "El cuerpo de la solicitud no contiene JSON válido" });
+  }
+  if (error?.code === "P2002") {
+    return res.status(409).json({ error: "El registro ya existe" });
+  }
+  if (error?.code === "P2003") {
+    return res.status(400).json({ error: "La operación referencia un registro inexistente" });
+  }
+
+  console.error("Error interno de la API:", error);
+  res.status(500).json({ error: "Error interno del servidor" });
+}

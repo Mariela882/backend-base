@@ -1,0 +1,127 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  docente
+  estudiante
+}
+
+enum RubricCategory {
+  ACTIVIDADES
+  EXAMENES
+  PROYECTOS
+  PARTICIPACION
+}
+
+enum AttendanceStatus {
+  PRESENTE @map("Presente")
+  FALTA    @map("Falta")
+  RETRASO  @map("Retraso")
+  LICENCIA @map("Licencia")
+}
+
+model User {
+  id            Int          @id @default(autoincrement())
+  email         String       @unique
+  name          String
+  passwordHash  String
+  role          Role
+  ci            String?      @unique
+  createdAt     DateTime     @default(now())
+  taughtSubjects Subject[]   @relation("TeacherSubjects")
+  enrollments   Enrollment[]
+}
+
+model Semester {
+  id        Int       @id @default(autoincrement())
+  code      String    @unique
+  name      String
+  startsAt  DateTime  @db.Date
+  endsAt    DateTime  @db.Date
+  isCurrent Boolean   @default(false)
+  subjects  Subject[]
+}
+
+model Classroom {
+  id       Int       @id @default(autoincrement())
+  name     String    @unique
+  capacity Int
+  subjects Subject[]
+}
+
+model Subject {
+  id           Int          @id @default(autoincrement())
+  code         String       @unique
+  name         String
+  teacherId    Int
+  semesterId   Int
+  classroomId  Int
+  calendarStart DateTime?   @db.Date
+  calendarEnd   DateTime?   @db.Date
+  classDays     Int[]       @default([])
+  teacher      User         @relation("TeacherSubjects", fields: [teacherId], references: [id])
+  semester     Semester     @relation(fields: [semesterId], references: [id])
+  classroom    Classroom    @relation(fields: [classroomId], references: [id])
+  enrollments  Enrollment[]
+  rubrics      Rubric[]
+  createdAt    DateTime     @default(now())
+
+  @@index([teacherId, semesterId])
+}
+
+model Enrollment {
+  id        Int          @id @default(autoincrement())
+  studentId Int
+  subjectId Int
+  createdAt DateTime     @default(now())
+  student   User         @relation(fields: [studentId], references: [id])
+  subject   Subject      @relation(fields: [subjectId], references: [id])
+  grades    Grade[]
+  attendance Attendance[]
+
+  @@unique([studentId, subjectId])
+  @@index([subjectId])
+}
+
+model Rubric {
+  id        Int            @id @default(autoincrement())
+  subjectId Int
+  category  RubricCategory
+  itemCount Int
+  weight    Decimal        @db.Decimal(5, 2)
+  subject   Subject        @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  grades    Grade[]
+
+  @@unique([subjectId, category])
+}
+
+model Grade {
+  id           Int        @id @default(autoincrement())
+  enrollmentId Int
+  rubricId     Int
+  itemNumber   Int
+  score        Decimal    @db.Decimal(5, 2)
+  updatedAt    DateTime   @updatedAt
+  enrollment   Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  rubric       Rubric     @relation(fields: [rubricId], references: [id], onDelete: Cascade)
+
+  @@unique([enrollmentId, rubricId, itemNumber])
+  @@index([rubricId])
+}
+
+model Attendance {
+  id           Int              @id @default(autoincrement())
+  enrollmentId Int
+  date         DateTime         @db.Date
+  status       AttendanceStatus
+  updatedAt    DateTime         @updatedAt
+  enrollment   Enrollment       @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+
+  @@unique([enrollmentId, date])
+  @@index([date])
+}
