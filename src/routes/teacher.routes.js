@@ -8,6 +8,7 @@ import {
 } from "../controllers/workflow.controller.js";
 import {
   teacherRoster,
+  teacherRiskSummary,
   teacherSubjects,
   updateAttendance,
   updateCalendar,
@@ -24,6 +25,7 @@ router.get("/classrooms", listClassrooms);
 router.post("/subjects", createSubject);
 router.get("/subjects", teacherSubjects);
 router.get("/subjects/:subjectId/students", teacherRoster);
+router.get("/subjects/:subjectId/risk", teacherRiskSummary);
 router.post("/students", createStudent);
 router.get("/licenses", teacherLicenseRequests);
 router.patch("/licenses/:licenseId", decideLicenseRequest);

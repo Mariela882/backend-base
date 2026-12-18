@@ -42,7 +42,7 @@ model User {
   createdAt     DateTime     @default(now())
   taughtSubjects Subject[]   @relation("TeacherSubjects")
   enrollments   Enrollment[]
-  licenseRequests LicenseRequest[]
+  leaveRequests LeaveRequest[]
 }
 
 model Semester {
@@ -77,7 +77,7 @@ model Subject {
   classroom    Classroom    @relation(fields: [classroomId], references: [id])
   enrollments  Enrollment[]
   rubrics      Rubric[]
-  licenseRequests LicenseRequest[]
+  leaveRequests LeaveRequest[]
   createdAt    DateTime     @default(now())
 
   @@index([teacherId, semesterId])
@@ -135,7 +135,7 @@ model Attendance {
   @@index([date])
 }
 
-model LicenseRequest {
+model LeaveRequest {
   id        Int           @id @default(autoincrement())
   studentId Int
   subjectId Int

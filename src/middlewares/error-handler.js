@@ -14,6 +14,11 @@ export function errorHandler(error, _req, res, _next) {
   if (error?.type === "entity.too.large") {
     return res.status(413).json({ error: "El cuerpo de la solicitud supera el tamaño permitido" });
   }
+  if (error?.code === "P2021" && String(error.meta?.table ?? "").includes("LeaveRequest")) {
+    return res.status(503).json({
+      error: "La tabla de licencias no está sincronizada; ejecuta npm run db:push",
+    });
+  }
   if (error?.code === "P2002") {
     return res.status(409).json({ error: "El registro ya existe" });
   }

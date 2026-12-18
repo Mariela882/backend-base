@@ -7,7 +7,8 @@
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
     "db:generate": "prisma generate",
-    "db:push": "prisma db push",
+    "db:migrate:leaves": "prisma db execute --file prisma/migrations/20261218180000_rename_license_request_to_leave_request/migration.sql",
+    "db:push": "npm run db:migrate:leaves && prisma db push",
     "db:seed": "node prisma/seed.js",
     "test": "node --test"
   },

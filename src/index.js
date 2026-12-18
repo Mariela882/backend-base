@@ -10,6 +10,7 @@ import classroomsRoutes from "./routes/classrooms.routes.js";
 import usersRoutes from "./routes/users.routes.js";
 import subjectsRoutes from "./routes/subjects.routes.js";
 import leavesRoutes from "./routes/leaves.routes.js";
+import certificatesRoutes from "./routes/certificates.routes.js";
 import { errorHandler } from "./middlewares/error-handler.js";
 
 const app = express();
@@ -40,6 +41,7 @@ app.use("/api/classrooms", classroomsRoutes);
 app.use("/api/users", usersRoutes);
 app.use("/api/subjects", subjectsRoutes);
 app.use("/api/leaves", leavesRoutes);
+app.use("/api/certificates", certificatesRoutes);
 
 app.use((_req, res) => res.status(404).json({ error: "Ruta no encontrada" }));
 app.use(errorHandler);

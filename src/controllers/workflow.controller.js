@@ -2,6 +2,7 @@ import prisma from "../lib/prisma.js";
 import { AppError } from "../lib/errors.js";
 import { hashPassword } from "../lib/auth.js";
 import { parseLicenseReason } from "../lib/license.js";
+import { createCertificateToken, verifyCertificateToken } from "../lib/certificate-token.js";
 import { parseDate } from "../lib/academic.js";
 import { getPagination, paginationResult } from "../lib/pagination.js";
 import { validateProof } from "../lib/media-proof.js";
@@ -192,7 +193,7 @@ export async function createLicenseRequest(req, res) {
   }
   const reason = parseLicenseReason(req.body?.reason);
   await getStudentEnrollment(req.auth.id, subjectId);
-  const request = await prisma.licenseRequest.create({
+  const request = await prisma.leaveRequest.create({
     data: { studentId: req.auth.id, subjectId, reason },
     include: { subject: true },
   });
@@ -212,7 +213,7 @@ export async function createLeaveRequest(req, res) {
     proofType: req.body?.proofType,
   });
   await getStudentEnrollment(req.auth.id, subjectId);
-  const request = await prisma.licenseRequest.create({
+  const request = await prisma.leaveRequest.create({
     data: {
       studentId: req.auth.id,
       subjectId,
@@ -226,7 +227,7 @@ export async function createLeaveRequest(req, res) {
 }
 
 export async function studentLicenseRequests(req, res) {
-  const requests = await prisma.licenseRequest.findMany({
+  const requests = await prisma.leaveRequest.findMany({
     where: { studentId: req.auth.id },
     include: { subject: true },
     orderBy: { createdAt: "desc" },
@@ -235,7 +236,7 @@ export async function studentLicenseRequests(req, res) {
 }
 
 export async function mineLeaveRequests(req, res) {
-  const requests = await prisma.licenseRequest.findMany({
+  const requests = await prisma.leaveRequest.findMany({
     where: { studentId: req.auth.id },
     include: { subject: true },
     orderBy: { createdAt: "desc" },
@@ -246,7 +247,7 @@ export async function mineLeaveRequests(req, res) {
 export async function pendingLeaveRequests(req, res) {
   const where = { subject: { teacherId: req.auth.id }, status: "PENDIENTE" };
   const [requests, pendingCount] = await prisma.$transaction([
-    prisma.licenseRequest.findMany({
+    prisma.leaveRequest.findMany({
       where,
       include: {
         student: { select: { id: true, name: true, email: true, ci: true } },
@@ -254,13 +255,13 @@ export async function pendingLeaveRequests(req, res) {
       },
       orderBy: { createdAt: "asc" },
     }),
-    prisma.licenseRequest.count({ where }),
+    prisma.leaveRequest.count({ where }),
   ]);
   res.json({ data: requests.map((request) => licenseView(request, true)), pendingCount });
 }
 
 export async function teacherLicenseRequests(req, res) {
-  const requests = await prisma.licenseRequest.findMany({
+  const requests = await prisma.leaveRequest.findMany({
     where: { subject: { teacherId: req.auth.id } },
     include: { student: { select: { id: true, name: true, email: true, ci: true } }, subject: true },
     orderBy: [{ status: "asc" }, { createdAt: "desc" }],
@@ -278,16 +279,16 @@ export async function decideLicenseRequest(req, res) {
   const statusValue = { aprobada: "APROBADA", rechazada: "RECHAZADA" }[status];
   if (!statusValue) throw new AppError(400, "La decisión debe ser aprobada o rechazada");
 
-  const license = await prisma.licenseRequest.findFirst({
+  const license = await prisma.leaveRequest.findFirst({
     where: { id: requestId, subject: { teacherId: req.auth.id } },
   });
   if (!license) throw new AppError(404, "Solicitud no encontrada");
-  const updated = await prisma.licenseRequest.updateMany({
+  const updated = await prisma.leaveRequest.updateMany({
     where: { id: requestId, status: "PENDIENTE" },
     data: { status: statusValue, decidedAt: new Date() },
   });
   if (!updated.count) throw new AppError(409, "Esta solicitud ya fue atendida");
-  const result = await prisma.licenseRequest.findUnique({
+  const result = await prisma.leaveRequest.findUnique({
     where: { id: requestId },
     include: { student: { select: { id: true, name: true, email: true, ci: true } }, subject: true },
   });
@@ -309,11 +310,11 @@ export async function reviewLeaveRequest(req, res) {
   }
 
   const result = await prisma.$transaction(async (tx) => {
-    const license = await tx.licenseRequest.findFirst({
+    const license = await tx.leaveRequest.findFirst({
       where: { id: requestId, subject: { teacherId: req.auth.id } },
     });
     if (!license) throw new AppError(404, "Solicitud no encontrada");
-    const updated = await tx.licenseRequest.updateMany({
+    const updated = await tx.leaveRequest.updateMany({
       where: { id: requestId, status: "PENDIENTE" },
       data: { status: statusValue, decidedAt: new Date() },
     });
@@ -340,7 +341,7 @@ export async function reviewLeaveRequest(req, res) {
       });
     }
 
-    return tx.licenseRequest.findUnique({
+    return tx.leaveRequest.findUnique({
       where: { id: requestId },
       include: {
         student: { select: { id: true, name: true, email: true, ci: true } },
@@ -350,4 +351,66 @@ export async function reviewLeaveRequest(req, res) {
   });
 
   res.json({ data: licenseView(result, true) });
+}
+
+export async function resubmitLeaveProof(req, res) {
+  const requestId = Number(req.params.id);
+  if (!Number.isInteger(requestId) || requestId < 1) {
+    throw new AppError(400, "ID de solicitud no válido");
+  }
+  const proof = validateProof({ proofDataUrl: req.body?.proofDataUrl });
+  if (!proof.proofUrl) throw new AppError(400, "Adjunta una foto o video como justificativo");
+  const updated = await prisma.leaveRequest.updateMany({
+    where: { id: requestId, studentId: req.auth.id, status: "NEEDS_PROOF" },
+    data: { ...proof, status: "PENDIENTE", decidedAt: null },
+  });
+  if (!updated.count) throw new AppError(404, "La solicitud no existe o no está esperando justificativo");
+  const result = await prisma.leaveRequest.findUnique({
+    where: { id: requestId },
+    include: { subject: true },
+  });
+  res.json({ data: licenseView(result, true) });
+}
+
+export async function createStudentCertificate(req, res) {
+  const subjectId = Number(req.params.subjectId);
+  if (!Number.isInteger(subjectId) || subjectId < 1) {
+    throw new AppError(400, "ID de materia no válido");
+  }
+  await getStudentEnrollment(req.auth.id, subjectId);
+  const token = createCertificateToken({ studentId: req.auth.id, subjectId });
+  res.status(201).json({ data: { token } });
+}
+
+export async function verifyStudentCertificate(req, res) {
+  let claims;
+  try {
+    claims = verifyCertificateToken(req.params.token);
+  } catch (error) {
+    throw new AppError(400, error.message);
+  }
+  const enrollment = await prisma.enrollment.findFirst({
+    where: {
+      studentId: claims.studentId,
+      subjectId: claims.subjectId,
+    },
+    include: {
+      student: { select: { name: true } },
+      subject: { include: { semester: true, classroom: true } },
+    },
+  });
+  if (!enrollment) throw new AppError(404, "La inscripción de esta constancia ya no está vigente");
+  res.json({
+    data: {
+      student: enrollment.student,
+      subject: {
+        code: enrollment.subject.code,
+        name: enrollment.subject.name,
+        semester: enrollment.subject.semester.name,
+        classroom: enrollment.subject.classroom.name,
+      },
+      issuedAt: new Date(claims.issuedAt * 1000).toISOString(),
+      expiresAt: new Date(claims.expiresAt * 1000).toISOString(),
+    },
+  });
 }

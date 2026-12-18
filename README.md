@@ -100,6 +100,7 @@ En las rutas protegidas envía `Authorization: Bearer <token>`.
 Todas las rutas requieren el rol `docente` y comprueban que la materia pertenezca al docente autenticado.
 
 - `GET /api/teacher/subjects` — materias asignadas del semestre actual.
+- `GET /api/teacher/subjects/:subjectId/risk` — resumen de calificaciones y porcentaje de inasistencia para el semáforo (alto >20%, medio >10%, bajo ≤10%).
 - `GET /api/teacher/classrooms` — aulas disponibles.
 - `POST /api/teacher/subjects` — crea una materia del semestre vigente con `{ "code": "...", "name": "...", "classroomId": 1 }`; inicializa los cuatro rubros predeterminados.
 - `GET /api/teacher/subjects/:subjectId/students` — lista paginada de estudiantes inscritos, incluyendo C.I.
@@ -152,8 +153,11 @@ Las rutas nuevas conservan los roles internos `docente` y `estudiante` del esque
 - `POST /api/subjects` — solo docente. Recibe `code`, `name`, `classroomId` y opcionalmente `semesterId`; si se omite, usa el semestre actual o el primero disponible. Crea también las rúbricas predeterminadas.
 - `POST /api/leaves` y `GET /api/leaves/mine` — solo estudiante. La creación recibe `subjectId`, `date` (`YYYY-MM-DD`), `reason` de más de 10 caracteres y opcionalmente `proofDataUrl` o `proofUrl`. Los Data URL aceptan imagen de hasta 5 MiB o video de hasta 10 MiB. Los enlaces deben usar HTTPS y declarar o permitir inferir un MIME de imagen/video admitido; el servidor no descarga enlaces externos para verificar su contenido o duración.
 - `GET /api/leaves/pending` y `PATCH /api/leaves/:id/review` — solo docente y limitados a sus materias. El listado devuelve `pendingCount`; la revisión acepta `APPROVED`, `REJECTED` o `NEEDS_PROOF`. Aprobar registra o actualiza la asistencia como `Licencia` para la fecha solicitada, en la misma transacción.
+- `PATCH /api/leaves/:id/proof` — solo el estudiante dueño de una solicitud marcada `NEEDS_PROOF`; recibe `proofDataUrl` y devuelve la solicitud a pendiente.
+- `POST /api/student/certificates/:subjectId` — emite un token de constancia de inscripción con vigencia de un año.
+- `GET /api/certificates/verify/:token` — valida la firma y vigencia del QR y devuelve datos mínimos de estudiante y materia, sin revelar el C.I.
 
-El modelo Prisma existente almacena las licencias en `LicenseRequest`; los campos de comprobante y fecha se sincronizan en esa tabla existente para preservar las licencias y relaciones actuales. Después de actualizar, aplica el esquema con `npm run db:push` y regenera el cliente con `npm run db:generate`.
+Las rutas nuevas y legacy de licencias usan exclusivamente la tabla `LeaveRequest`. `npm run db:push` primero ejecuta una migración idempotente que renombra la tabla previa `LicenseRequest` si existe y agrega `date`, `proofUrl` y `proofType` si faltan; luego sincroniza el esquema Prisma. Regenera el cliente con `npm run db:generate` antes de iniciar la aplicación. Si la tabla todavía no está sincronizada, la API responde `503` con instrucciones en lugar de un error interno `500`.
 
 ## Actualizar el esquema
 

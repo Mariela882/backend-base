@@ -78,6 +78,34 @@ export async function teacherRoster(req, res) {
   });
 }
 
+export async function teacherRiskSummary(req, res) {
+  const subjectId = Number(req.params.subjectId);
+  if (!Number.isInteger(subjectId)) throw new AppError(400, "ID de materia no válido");
+  await getTeacherSubject(req.auth.id, subjectId);
+  const enrollments = await prisma.enrollment.findMany({
+    where: { subjectId },
+    include: {
+      student: { select: { id: true, name: true, email: true, ci: true } },
+      grades: true,
+      attendance: true,
+      subject: { include: { rubrics: true } },
+    },
+    orderBy: { student: { name: "asc" } },
+  });
+  res.json({
+    data: enrollments.map((enrollment) => {
+      const { gradeSummary, attendanceSummary } = buildEvaluation(enrollment);
+      const absencePercentage = attendanceSummary.absencePercentage;
+      return {
+        student: enrollment.student,
+        gradeSummary,
+        attendanceSummary,
+        risk: absencePercentage > 20 ? "alto" : absencePercentage > 10 ? "medio" : "bajo",
+      };
+    }),
+  });
+}
+
 export async function updateCalendar(req, res) {
   const subjectId = Number(req.params.subjectId);
   if (!Number.isInteger(subjectId)) throw new AppError(400, "ID de materia no válido");

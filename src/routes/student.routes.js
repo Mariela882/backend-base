@@ -1,5 +1,6 @@
 import { Router } from "express";
 import {
+  createStudentCertificate,
   createLicenseRequest,
   studentLicenseRequests,
 } from "../controllers/workflow.controller.js";
@@ -17,5 +18,6 @@ router.get("/subjects", studentSubjects);
 router.get("/subjects/:subjectId", studentSubjectDetails);
 router.get("/licenses", studentLicenseRequests);
 router.post("/licenses", createLicenseRequest);
+router.post("/certificates/:subjectId", createStudentCertificate);
 
 export default router;
