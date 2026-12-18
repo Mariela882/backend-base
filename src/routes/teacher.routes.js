@@ -1,5 +1,12 @@
 import { Router } from "express";
 import {
+  createStudent,
+  createSubject,
+  decideLicenseRequest,
+  listClassrooms,
+  teacherLicenseRequests,
+} from "../controllers/workflow.controller.js";
+import {
   teacherRoster,
   teacherSubjects,
   updateAttendance,
@@ -13,8 +20,13 @@ import { authorizeRole } from "../middlewares/authorize-role.js";
 const router = Router();
 
 router.use(authenticate, authorizeRole("docente"));
+router.get("/classrooms", listClassrooms);
+router.post("/subjects", createSubject);
 router.get("/subjects", teacherSubjects);
 router.get("/subjects/:subjectId/students", teacherRoster);
+router.post("/students", createStudent);
+router.get("/licenses", teacherLicenseRequests);
+router.patch("/licenses/:licenseId", decideLicenseRequest);
 router.put("/subjects/:subjectId/calendar", updateCalendar);
 router.put("/subjects/:subjectId/rubrics", updateRubrics);
 router.put("/subjects/:subjectId/grades", updateGrades);

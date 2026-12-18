@@ -100,7 +100,12 @@ En las rutas protegidas envía `Authorization: Bearer <token>`.
 Todas las rutas requieren el rol `docente` y comprueban que la materia pertenezca al docente autenticado.
 
 - `GET /api/teacher/subjects` — materias asignadas del semestre actual.
+- `GET /api/teacher/classrooms` — aulas disponibles.
+- `POST /api/teacher/subjects` — crea una materia del semestre vigente con `{ "code": "...", "name": "...", "classroomId": 1 }`; inicializa los cuatro rubros predeterminados.
 - `GET /api/teacher/subjects/:subjectId/students` — lista paginada de estudiantes inscritos, incluyendo C.I.
+- `POST /api/teacher/students` — crea una cuenta estudiante con `{ "name": "...", "email": "...", "ci": "...", "password": "..." }`. `subjectId` es opcional; al incluirlo, inscribe al estudiante en una materia propia del docente.
+- `GET /api/teacher/licenses` — solicitudes de licencia de materias asignadas al docente.
+- `PATCH /api/teacher/licenses/:licenseId` — registra `{ "status": "aprobada" }` o `{ "status": "rechazada" }`; solo se puede decidir una solicitud pendiente y se guarda `decidedAt`.
 - `PUT /api/teacher/subjects/:subjectId/calendar`
 
   ```json
@@ -125,6 +130,8 @@ Todas las rutas requieren el rol `estudiante` y solo muestran sus propias inscri
 
 - `GET /api/student/subjects` — materias inscritas, nota, asistencia y alerta.
 - `GET /api/student/subjects/:subjectId` — notas por ítem y registros de asistencia de una materia propia.
+- `GET /api/student/licenses` — historial de solicitudes propias.
+- `POST /api/student/licenses` — crea una solicitud con `{ "subjectId": 1, "reason": "..." }`; el motivo, una vez recortados sus espacios, debe superar 10 caracteres.
 
 Solo el estado `Falta` cuenta como inasistencia. La alerta aparece si las faltas superan el 20% de los días lectivos configurados. Muestra faltas, nota acumulada y puntos que faltan para 51; si la nota máxima alcanzable es menor que 51, informa: `Ya no alcanzas los 51 puntos aunque saques 100 en lo que falta`.
 
@@ -136,10 +143,31 @@ La nota acumulada considera los ítems aún no calificados como cero; la nota fi
 
 Para navegador, consume el flujo con `fetch` y `Authorization: Bearer ...`, ya que `EventSource` no permite configurar ese encabezado de autorización.
 
+### Rutas compatibles para aulas, estudiantes, materias y licencias
+
+Las rutas nuevas conservan los roles internos `docente` y `estudiante` del esquema actual.
+
+- `GET /api/classrooms` — requiere autenticación y devuelve aulas disponibles.
+- `GET /api/users/students` y `POST /api/users/students` — solo docente. El listado es paginado; la creación requiere nombre, correo, C.I. y contraseña (mínimo 8 caracteres), acepta `subjectId` opcional y responde `409` ante correo o C.I. duplicados.
+- `POST /api/subjects` — solo docente. Recibe `code`, `name`, `classroomId` y opcionalmente `semesterId`; si se omite, usa el semestre actual o el primero disponible. Crea también las rúbricas predeterminadas.
+- `POST /api/leaves` y `GET /api/leaves/mine` — solo estudiante. La creación recibe `subjectId`, `date` (`YYYY-MM-DD`), `reason` de más de 10 caracteres y opcionalmente `proofDataUrl` o `proofUrl`. Los Data URL aceptan imagen de hasta 5 MiB o video de hasta 10 MiB. Los enlaces deben usar HTTPS y declarar o permitir inferir un MIME de imagen/video admitido; el servidor no descarga enlaces externos para verificar su contenido o duración.
+- `GET /api/leaves/pending` y `PATCH /api/leaves/:id/review` — solo docente y limitados a sus materias. El listado devuelve `pendingCount`; la revisión acepta `APPROVED`, `REJECTED` o `NEEDS_PROOF`. Aprobar registra o actualiza la asistencia como `Licencia` para la fecha solicitada, en la misma transacción.
+
+El modelo Prisma existente almacena las licencias en `LicenseRequest`; los campos de comprobante y fecha se sincronizan en esa tabla existente para preservar las licencias y relaciones actuales. Después de actualizar, aplica el esquema con `npm run db:push` y regenera el cliente con `npm run db:generate`.
+
+## Actualizar el esquema
+
+Antes de ejecutar esta versión contra una base de datos, revisa que `DATABASE_URL` apunte al entorno correcto y aplica el nuevo modelo con:
+
+```powershell
+npm run db:push
+npm run db:generate
+```
+
 ## Pruebas
 
 ```powershell
 npm test
 ```
 
-Las pruebas unitarias cubren cálculo de días lectivos, calificaciones ponderadas, nota máxima alcanzable y umbral de inasistencia.
+Las pruebas unitarias cubren cálculo de días lectivos, calificaciones ponderadas, nota máxima alcanzable, umbral de inasistencia y validación del motivo de licencia.

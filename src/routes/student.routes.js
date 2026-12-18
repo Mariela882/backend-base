@@ -1,5 +1,9 @@
 import { Router } from "express";
 import {
+  createLicenseRequest,
+  studentLicenseRequests,
+} from "../controllers/workflow.controller.js";
+import {
   studentSubjectDetails,
   studentSubjects,
 } from "../controllers/academic.controller.js";
@@ -11,5 +15,7 @@ const router = Router();
 router.use(authenticate, authorizeRole("estudiante"));
 router.get("/subjects", studentSubjects);
 router.get("/subjects/:subjectId", studentSubjectDetails);
+router.get("/licenses", studentLicenseRequests);
+router.post("/licenses", createLicenseRequest);
 
 export default router;

@@ -25,6 +25,13 @@ enum AttendanceStatus {
   LICENCIA @map("Licencia")
 }
 
+enum LicenseStatus {
+  PENDIENTE   @map("Pendiente")
+  APROBADA    @map("Aprobada")
+  RECHAZADA   @map("Rechazada")
+  NEEDS_PROOF
+}
+
 model User {
   id            Int          @id @default(autoincrement())
   email         String       @unique
@@ -35,6 +42,7 @@ model User {
   createdAt     DateTime     @default(now())
   taughtSubjects Subject[]   @relation("TeacherSubjects")
   enrollments   Enrollment[]
+  licenseRequests LicenseRequest[]
 }
 
 model Semester {
@@ -69,6 +77,7 @@ model Subject {
   classroom    Classroom    @relation(fields: [classroomId], references: [id])
   enrollments  Enrollment[]
   rubrics      Rubric[]
+  licenseRequests LicenseRequest[]
   createdAt    DateTime     @default(now())
 
   @@index([teacherId, semesterId])
@@ -124,4 +133,22 @@ model Attendance {
 
   @@unique([enrollmentId, date])
   @@index([date])
+}
+
+model LicenseRequest {
+  id        Int           @id @default(autoincrement())
+  studentId Int
+  subjectId Int
+  date      DateTime?     @db.Date
+  reason    String
+  status    LicenseStatus @default(PENDIENTE)
+  proofUrl  String?       @db.Text
+  proofType String?       @db.Text
+  createdAt DateTime      @default(now())
+  decidedAt DateTime?
+  student   User          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subject   Subject       @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, createdAt])
+  @@index([subjectId, status, createdAt])
 }
